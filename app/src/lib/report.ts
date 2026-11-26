@@ -87,8 +87,15 @@ export function buildLJPage(
   return { monthKey, from, to, info, analyte, levels }
 }
 
-export function levelHeader(l: LJLevel, d: number) {
+export function levelHeader(l: LJLevel, d: number, labTargets = true, insert?: { low?: number; high?: number }) {
   const t = l.target
+  if (!labTargets) {
+    const parts = [`Level ${l.level}`]
+    if (t) parts.push(`Assay mean: ${fmt(t.mean, d)}`)
+    if (insert?.low != null && insert?.high != null) parts.push(`Range: ${fmt(insert.low, d)} - ${fmt(insert.high, d)}`)
+    parts.push(`N: ${l.n}`, `Month CV: ${fmt(l.monthCv, 2)}`)
+    return parts.join(' | ')
+  }
   const parts = [
     `Level ${l.level} - Mean: ${fmt(t?.mean, d)}`,
     `SD: ${fmt(t?.sd, d)}`,

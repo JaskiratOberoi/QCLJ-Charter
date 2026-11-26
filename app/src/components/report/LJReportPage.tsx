@@ -11,6 +11,14 @@ export interface LJPageOptions {
   showMenuGlyph?: boolean
   /** Ring points that break a rejection rule (on-screen review aid; off for print). */
   markRejects?: boolean
+  /**
+   * When false, the per-level header line hides lab-established Mean/SD/CV and
+   * shows "Assay mean" + manufacturer range instead — Mindray-style haematology,
+   * which doesn't establish its own mean from a 20-day run.
+   */
+  labTargets?: boolean
+  /** Insert ranges per level, keyed by level number, used when labTargets is false. */
+  inserts?: Record<number, { low?: number; high?: number }>
 }
 
 interface Props {
@@ -85,6 +93,7 @@ export function LJReportPage({ model, lab, pageNo, animate, options, onPointHove
           offset={k * CHART.blockStep}
           monthKey={model.monthKey}
           options={options}
+          insert={options?.inserts?.[lvl.level]}
           onPointHover={onPointHover}
         />
       ))}
@@ -102,13 +111,14 @@ export function LJReportPage({ model, lab, pageNo, animate, options, onPointHove
 }
 
 function LevelChart({
-  lvl, decimals, offset, monthKey, options, onPointHover,
+  lvl, decimals, offset, monthKey, options, insert, onPointHover,
 }: {
   lvl: LJLevel
   decimals: number
   offset: number
   monthKey: string
   options?: LJPageOptions
+  insert?: { low?: number; high?: number }
   onPointHover?: Props['onPointHover']
 }) {
   const top = CHART.plotTop + offset
@@ -131,7 +141,7 @@ function LevelChart({
   return (
     <g>
       <text data-anim="head" x={PAGE.marginL} y={baseline(CHART.headerTop + offset, CHART.headerSize)} fontSize={CHART.headerSize} fontWeight={700} fill={INK}>
-        {levelHeader(lvl, decimals)}
+        {levelHeader(lvl, decimals, options?.labTargets ?? true, insert)}
       </text>
       <rect x={x0} y={top} width={x1 - x0} height={CHART.plotH} fill="#fff" stroke={CHART.border.color} strokeWidth={CHART.border.width} />
 

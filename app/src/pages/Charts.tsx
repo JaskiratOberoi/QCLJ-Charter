@@ -8,7 +8,7 @@ import { LJReportPage, type LJPageOptions } from '../components/report/LJReportP
 import { usePrint } from '../components/print'
 import { Button, Card, Empty, PageHeader, Pill, Segmented, Toggle, cx } from '../components/ui'
 import { ddmmyyyy, monthLongLabel } from '../lib/dates'
-import { instrumentLabel, useActiveLotForInstrument, useInstrumentView } from '../lib/instruments'
+import { instrumentLabel, useActiveLotForInstrument, useInstrumentView, usesLabTargets } from '../lib/instruments'
 import { buildLJPage, type LJPoint } from '../lib/report'
 import { cv, fmt } from '../lib/stats'
 import { useStore } from '../lib/store'
@@ -30,13 +30,21 @@ export function ChartsPage() {
   const grid = useRef<HTMLDivElement>(null)
   const capas = useStore((s) => s.capas)
 
+  const labTargets = usesLabTargets(instrument)
   const pages = useMemo(() => {
     if (!lot) return []
-    return ws.analytes.map((a, i) => ({
-      analyte: a,
-      pageNo: i + 1,
-      model: buildLJPage(ws, lot, a, month, evaluateAnalyte(ws, lot.id, a.id)),
-    }))
+    return ws.analytes.map((a, i) => {
+      const insertsByLevel: Record<number, { low?: number; high?: number }> = {}
+      for (const r of ws.inserts) {
+        if (r.lotId === lot.id && r.analyteId === a.id) insertsByLevel[r.level] = { low: r.low, high: r.high }
+      }
+      return {
+        analyte: a,
+        pageNo: i + 1,
+        inserts: insertsByLevel,
+        model: buildLJPage(ws, lot, a, month, evaluateAnalyte(ws, lot.id, a.id)),
+      }
+    })
   }, [ws, lot, month])
 
   useGSAP(
@@ -62,7 +70,7 @@ export function ChartsPage() {
     print(
       pages
         .filter((p) => !only || p.analyte.id === only)
-        .map((p) => ({ key: p.analyte.id, node: <LJReportPage model={p.model} lab={ws.lab} pageNo={p.pageNo} options={{ showMenuGlyph: opts.showMenuGlyph }} /> })),
+        .map((p) => ({ key: p.analyte.id, node: <LJReportPage model={p.model} lab={ws.lab} pageNo={p.pageNo} options={{ showMenuGlyph: opts.showMenuGlyph, labTargets, inserts: p.inserts }} /> })),
       `${instrPrefix}LJ Chart Report - ${monthLongLabel(month).toUpperCase()}`,
     )
 
@@ -110,7 +118,7 @@ export function ChartsPage() {
               <button key={p.analyte.id} data-card onClick={() => setSel(p.analyte.id)} className="group text-left">
                 <div className="paper overflow-hidden rounded-lg bg-white transition-transform duration-700 ease-[var(--ease-out-expo)] group-hover:-translate-y-1.5">
                   <div className="aspect-[595/400] overflow-hidden">
-                    <LJReportPage model={p.model} lab={ws.lab} pageNo={p.pageNo} options={opts} />
+                    <LJReportPage model={p.model} lab={ws.lab} pageNo={p.pageNo} options={{ ...opts, labTargets, inserts: p.inserts }} />
                   </div>
                 </div>
                 <div className="mt-3 flex items-center justify-between px-1">
@@ -126,7 +134,7 @@ export function ChartsPage() {
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
             <div data-reveal ref={stage} className="relative">
               <div className="paper mx-auto max-w-[920px] overflow-hidden rounded-md bg-white">
-                <LJReportPage key={current.analyte.id + month} model={current.model} lab={ws.lab} pageNo={current.pageNo} animate options={opts} onPointHover={onHover} />
+                <LJReportPage key={current.analyte.id + month} model={current.model} lab={ws.lab} pageNo={current.pageNo} animate options={{ ...opts, labTargets, inserts: current.inserts }} onPointHover={onHover} />
               </div>
               {tip && (
                 <div className="pointer-events-none absolute z-20 w-56 -translate-x-1/2 -translate-y-[calc(100%+14px)] rounded-xl bg-night px-3.5 py-3 text-white shadow-2xl" style={{ left: tip.x, top: tip.y }}>
@@ -146,7 +154,7 @@ export function ChartsPage() {
                 </div>
               )}
             </div>
-            <SidePanel page={current} capaCount={capas.filter((c) => c.analyteId === current.analyte.id && c.date.startsWith(month)).length} />
+            <SidePanel page={current} capaCount={capas.filter((c) => c.analyteId === current.analyte.id && c.date.startsWith(month)).length} labTargets={labTargets} />
           </div>
         )
       )}
@@ -154,7 +162,7 @@ export function ChartsPage() {
   )
 }
 
-function SidePanel({ page, capaCount }: { page: { analyte: { id: string; name: string; unit: string; decimals: number; cvLimit: number }; model: ReturnType<typeof buildLJPage> }; capaCount: number }) {
+function SidePanel({ page, capaCount, labTargets }: { page: { analyte: { id: string; name: string; unit: string; decimals: number; cvLimit: number }; model: ReturnType<typeof buildLJPage> }; capaCount: number; labTargets: boolean }) {
   const { ws } = useInstrumentView()
   const lot = useActiveLotForInstrument()!
   const d = page.analyte.decimals
@@ -172,18 +180,26 @@ function SidePanel({ page, capaCount }: { page: { analyte: { id: string; name: s
               <span className="text-[13px] font-semibold">Level {l.level}</span>
               <span className="text-[11.5px] text-muted">Lot {lot.levels.find((x) => x.level === l.level)?.lotNo}</span>
             </div>
-            <div className="mt-4 grid grid-cols-3 gap-y-4">
+            <div className={cx('mt-4 grid gap-y-4', labTargets ? 'grid-cols-3' : 'grid-cols-2')}>
               <Mini label="N" v={String(l.n)} />
               <Mini label="Month mean" v={fmt(l.monthMean, d)} />
               <Mini label="Month SD" v={fmt(l.monthSd, d)} />
               <Mini label="Month CV" v={`${fmt(l.monthCv, 2)}%`} tone={over ? 'bad' : undefined} />
-              <Mini label="Fixed CV" v={t ? `${fmt(cv(t.sd, t.mean), 2)}%` : '—'} />
-              <Mini label="Bias" v={`${fmt(bias, 2)}%`} />
+              {labTargets && <Mini label="Fixed CV" v={t ? `${fmt(cv(t.sd, t.mean), 2)}%` : '—'} />}
+              {labTargets && <Mini label="Bias" v={`${fmt(bias, 2)}%`} />}
             </div>
             <div className="mt-4 border-t border-line pt-3 text-[12px] text-muted">
-              Target {fmt(t?.mean, d)} ± {fmt(t?.sd, d)} {page.analyte.unit}
-              {t?.source === 'baseline' && t.from && <> · baseline {ddmmyyyy(t.from)}–{ddmmyyyy(t.to!)}</>}
-              {ins?.low != null && <div>Insert range {fmt(ins.low, d)} – {fmt(ins.high, d)}</div>}
+              {labTargets ? (
+                <>
+                  Target {fmt(t?.mean, d)} ± {fmt(t?.sd, d)} {page.analyte.unit}
+                  {t?.source === 'baseline' && t.from && <> · baseline {ddmmyyyy(t.from)}–{ddmmyyyy(t.to!)}</>}
+                  {ins?.low != null && <div>Insert range {fmt(ins.low, d)} – {fmt(ins.high, d)}</div>}
+                </>
+              ) : (
+                ins?.low != null ? (
+                  <>Assay sheet range {fmt(ins.low, d)} – {fmt(ins.high, d)} {page.analyte.unit}</>
+                ) : t ? <>Assay mean {fmt(t.mean, d)} {page.analyte.unit}</> : null
+              )}
             </div>
           </Card>
         )

@@ -90,6 +90,18 @@ export function instrumentLabel(i?: Pick<Instrument, 'manufacturer' | 'model'>) 
 }
 
 /**
+ * Whether an instrument's QC is tracked against a lab-established mean and SD
+ * (immunoassay/biochemistry workflow), or against the manufacturer's assay-sheet
+ * range as-is (haematology, which is Mindray's practice). When false, the UI
+ * hides "Fixed CV", "Bias" and the "Target" line, and the LJ report header
+ * shows "Range: low - high" in place of "Mean / SD / CV".
+ */
+export function usesLabTargets(i?: Pick<Instrument, 'manufacturer'>) {
+  if (!i) return true
+  return i.manufacturer !== 'Mindray'
+}
+
+/**
  * The lot that belongs with a given month on the selected instrument:
  * primarily the one with the most runs in that month, falling back to the
  * most recent lot that started on or before the month end (so a user who
