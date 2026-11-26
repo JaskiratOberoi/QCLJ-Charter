@@ -307,20 +307,25 @@ const isLegacyReportLogo = (url?: string) => !!url && url.startsWith('data:image
 async function upgradeDefaultLab() {
   const s = useStore.getState()
   const isOldDemo = s.runs.some((r) => r.source === 'demo')
+  // Before the four-instrument build the record was Maglumi-only. A stored
+  // workspace from then has s.version === 1 and only Bio-Rad / Maglumi lots.
+  const isPreMultiInstrument = (s.version ?? 1) < 2
   // Branding from before the Stellar Meridian rename (QCLJ Studio brand line and copyright).
   const oldCopyright = /QCLJ Studio/.test(s.lab.copyright)
   const oldBrand = s.lab.reportBrand === 'QCLJ Studio' || s.lab.reportBrand === 'Stellar Meridian'
   // The record used to carry the QCDart logo, then briefly a QCLJ wordmark; any of them takes the Zenith-Q wordmark.
   const oldReportLogo = isLegacyReportLogo(s.lab.reportLogoDataUrl)
-  if (!isOldDemo && s.lab.reportLogoDataUrl && !oldCopyright && !oldBrand && !oldReportLogo) return
+  if (!isOldDemo && !isPreMultiInstrument && s.lab.reportLogoDataUrl && !oldCopyright && !oldBrand && !oldReportLogo) return
   const record = await fetchLabData()
-  if (isOldDemo) {
-    const ownRuns = s.runs.filter((r) => r.source !== 'demo')
-    const recordCapas = new Set(record.capas.map((c) => c.id))
+  if (isPreMultiInstrument || isOldDemo) {
+    // Keep the user's manual overrides for the Maglumi lot (edited runs, hand-entered CAPAs)
+    // but take the whole record so the three new instruments appear.
+    const ownRuns = s.runs.filter((r) => r.source === 'manual')
+    const recordCapaIds = new Set(record.capas.map((c) => c.id))
     s.replaceWorkspace({
       ...record,
       runs: [...record.runs, ...ownRuns],
-      capas: [...record.capas, ...s.capas.filter((c) => !recordCapas.has(c.id))],
+      capas: [...record.capas, ...s.capas.filter((c) => !recordCapaIds.has(c.id))],
       westgard: s.westgard,
     })
     return

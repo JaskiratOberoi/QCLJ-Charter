@@ -6,15 +6,16 @@ import { usePrint } from '../components/print'
 import { CapaFormPage, ROOT_CAUSES } from '../components/report/CapaFormPage'
 import { Button, Card, Empty, Field, Input, PageHeader, Pill, Segmented, Toggle, cx } from '../components/ui'
 import { ddmmyyyy, monthLongLabel } from '../lib/dates'
+import { instrumentLabel, useActiveLotForInstrument, useInstrumentView } from '../lib/instruments'
 import { monthSummary } from '../lib/stats'
-import { uid, useActiveLot, useStore, useWorkspace } from '../lib/store'
+import { uid, useStore } from '../lib/store'
 import type { Capa, WestgardConfig } from '../lib/types'
 import { useUi } from '../lib/ui'
 import { RULES, evaluateLot, type RuleId, type Violation } from '../lib/westgard'
 
 export function QcPage() {
-  const ws = useWorkspace()
-  const lot = useActiveLot()
+  const { ws, instrument } = useInstrumentView()
+  const lot = useActiveLotForInstrument()
   const month = useUi((s) => s.month)
   const print = usePrint()
   const setWestgard = useStore((s) => s.setWestgard)
@@ -55,7 +56,8 @@ export function QcPage() {
     const pages = []
     for (let i = 0; i < capas.length; i += 2)
       pages.push({ key: `capa${i}`, landscape: true, node: <CapaFormPage entries={capas.slice(i, i + 2)} lab={ws.lab} analytes={ws.analytes} instrument={inst} /> })
-    print(pages, `IQC Corrective Action ${monthLongLabel(month)}`)
+    const prefix = instrument ? `${instrumentLabel(instrument)} - ` : ''
+    print(pages, `${prefix}IQC Corrective Action ${monthLongLabel(month)}`)
   }
 
   return (

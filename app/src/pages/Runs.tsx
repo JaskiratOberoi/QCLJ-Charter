@@ -2,13 +2,14 @@ import { Trash } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
 import { Button, Card, Empty, PageHeader, Pill, Select, Toggle, cx } from '../components/ui'
 import { ddmmyyyy, monthLongLabel } from '../lib/dates'
+import { useActiveLotForInstrument, useInstrumentView } from '../lib/instruments'
 import { excludedSet, getTarget } from '../lib/stats'
-import { useActiveLot, useStore, useWorkspace } from '../lib/store'
+import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 
 export function RunsPage() {
-  const ws = useWorkspace()
-  const lot = useActiveLot()
+  const { ws } = useInstrumentView()
+  const lot = useActiveLotForInstrument()
   const month = useUi((s) => s.month)
   const updateRun = useStore((s) => s.updateRun)
   const removeRuns = useStore((s) => s.removeRuns)

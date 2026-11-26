@@ -115,9 +115,12 @@ function InstrumentTab() {
 
 function TestsTab() {
   const analytes = useStore((s) => s.analytes)
+  const instruments = useStore((s) => s.instruments)
   const upsert = useStore((s) => s.upsertAnalyte)
   const remove = useStore((s) => s.removeAnalyte)
-  const add = () => upsert({ id: uid('a'), code: '', name: '', unit: '', decimals: 2, order: analytes.length, cvLimit: 10 })
+  const [filter, setFilter] = useState<string>('all')
+  const visible = filter === 'all' ? analytes : analytes.filter((a) => (a.instrumentId ?? '') === filter)
+  const add = () => upsert({ id: uid('a'), code: '', name: '', unit: '', decimals: 2, order: analytes.length, cvLimit: 10, instrumentId: filter === 'all' ? instruments[0]?.id : filter })
   const move = (a: Analyte, d: number) => {
     const other = analytes.find((x) => x.order === a.order + d)
     if (!other) return
@@ -125,34 +128,60 @@ function TestsTab() {
     upsert({ ...a, order: a.order + d })
   }
   return (
-    <Card className="overflow-hidden">
-      <table className="w-full text-[13px]">
-        <thead className="bg-paper/60 text-left text-[11.5px] text-muted">
-          <tr>{['', 'Instrument code', 'Report name', 'Unit', 'Decimals', 'CV limit %', 'TEa %', ''].map((h, i) => <th key={i} className="px-3 py-2.5 font-medium">{h}</th>)}</tr>
-        </thead>
-        <tbody>
-          {analytes.map((a, i) => (
-            <tr key={a.id} className="border-t border-line">
-              <td className="px-3 py-2 text-faint">
-                <button disabled={i === 0} onClick={() => move(a, -1)} className="px-1 disabled:opacity-20">↑</button>
-                <button disabled={i === analytes.length - 1} onClick={() => move(a, 1)} className="px-1 disabled:opacity-20">↓</button>
-              </td>
-              <td className="px-2 py-2"><Input className="h-9 font-mono" value={a.code} onChange={(e) => upsert({ ...a, code: e.target.value })} /></td>
-              <td className="px-2 py-2"><Input className="h-9" value={a.name} onChange={(e) => upsert({ ...a, name: e.target.value })} /></td>
-              <td className="px-2 py-2"><Input className="h-9 w-28" value={a.unit} onChange={(e) => upsert({ ...a, unit: e.target.value })} /></td>
-              <td className="px-2 py-2"><Input className="h-9 w-20" type="number" min={0} max={5} value={a.decimals} onChange={(e) => upsert({ ...a, decimals: Number(e.target.value) })} /></td>
-              <td className="px-2 py-2"><Input className="h-9 w-24" type="number" value={a.cvLimit} onChange={(e) => upsert({ ...a, cvLimit: Number(e.target.value) })} /></td>
-              <td className="px-2 py-2"><Input className="h-9 w-24" type="number" value={a.tea ?? ''} placeholder="—" onChange={(e) => upsert({ ...a, tea: e.target.value === '' ? undefined : Number(e.target.value) })} /></td>
-              <td className="px-3 py-2"><Button variant="ghost" size="sm" onClick={() => remove(a.id)}><Trash size={15} /></Button></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="flex items-center gap-4 border-t border-line p-4">
-        <Button onClick={add}><Plus size={16} /> Add test</Button>
-        <span className="text-[12.5px] text-muted">The instrument code must match the PDF “Assay” column. Report order sets the page order. Removing a test deletes its results.</span>
-      </div>
-    </Card>
+    <div className="flex flex-col gap-4">
+      {instruments.length > 1 && (
+        <div className="overflow-x-auto">
+          <Segmented
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'all', label: `All (${analytes.length})` },
+              ...instruments.map((i) => ({
+                value: i.id,
+                label: `${i.manufacturer} ${i.model} (${analytes.filter((a) => a.instrumentId === i.id).length})`,
+              })),
+            ]}
+          />
+        </div>
+      )}
+      <Card className="overflow-hidden">
+        <table className="w-full text-[13px]">
+          <thead className="bg-paper/60 text-left text-[11.5px] text-muted">
+            <tr>{['', 'Instrument', 'Code', 'Report name', 'Unit', 'Dec.', 'CV %', 'TEa %', ''].map((h, i) => <th key={i} className="px-3 py-2.5 font-medium">{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {visible.map((a) => {
+              const i = analytes.findIndex((x) => x.id === a.id)
+              return (
+                <tr key={a.id} className="border-t border-line">
+                  <td className="px-3 py-2 text-faint">
+                    <button disabled={i === 0} onClick={() => move(a, -1)} className="px-1 disabled:opacity-20">↑</button>
+                    <button disabled={i === analytes.length - 1} onClick={() => move(a, 1)} className="px-1 disabled:opacity-20">↓</button>
+                  </td>
+                  <td className="px-2 py-2">
+                    <Select className="h-9 w-40" value={a.instrumentId ?? ''} onChange={(e) => upsert({ ...a, instrumentId: e.target.value || undefined })}>
+                      <option value="">—</option>
+                      {instruments.map((x) => <option key={x.id} value={x.id}>{x.manufacturer} {x.model}</option>)}
+                    </Select>
+                  </td>
+                  <td className="px-2 py-2"><Input className="h-9 w-28 font-mono" value={a.code} onChange={(e) => upsert({ ...a, code: e.target.value })} /></td>
+                  <td className="px-2 py-2"><Input className="h-9" value={a.name} onChange={(e) => upsert({ ...a, name: e.target.value })} /></td>
+                  <td className="px-2 py-2"><Input className="h-9 w-24" value={a.unit} onChange={(e) => upsert({ ...a, unit: e.target.value })} /></td>
+                  <td className="px-2 py-2"><Input className="h-9 w-16" type="number" min={0} max={5} value={a.decimals} onChange={(e) => upsert({ ...a, decimals: Number(e.target.value) })} /></td>
+                  <td className="px-2 py-2"><Input className="h-9 w-20" type="number" value={a.cvLimit} onChange={(e) => upsert({ ...a, cvLimit: Number(e.target.value) })} /></td>
+                  <td className="px-2 py-2"><Input className="h-9 w-20" type="number" value={a.tea ?? ''} placeholder="—" onChange={(e) => upsert({ ...a, tea: e.target.value === '' ? undefined : Number(e.target.value) })} /></td>
+                  <td className="px-3 py-2"><Button variant="ghost" size="sm" onClick={() => remove(a.id)}><Trash size={15} /></Button></td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        <div className="flex items-center gap-4 border-t border-line p-4">
+          <Button onClick={add}><Plus size={16} /> Add test</Button>
+          <span className="text-[12.5px] text-muted">The instrument code must match the analyser's “Assay” column. Report order sets the page order within each instrument. Removing a test deletes its results.</span>
+        </div>
+      </Card>
+    </div>
   )
 }
 

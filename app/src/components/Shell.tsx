@@ -1,12 +1,13 @@
 import { useGSAP } from '@gsap/react'
 import {
-  CaretLeft, CaretRight, ChartLineUp, ListBullets, SignOut, PencilSimpleLine, ShieldWarning, SlidersHorizontal, SquaresFour, Table,
+  CaretLeft, CaretRight, ChartLineUp, Cpu, ListBullets, SignOut, PencilSimpleLine, ShieldWarning, SlidersHorizontal, SquaresFour, Table,
 } from '@phosphor-icons/react'
 import gsap from 'gsap'
 import { useEffect, useMemo, useRef } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { signOut, useAuth } from '../lib/auth'
 import { addMonths, monthLongLabel } from '../lib/dates'
+import { lotsFor, resolveActiveInstrumentId } from '../lib/instruments'
 import { lotMonths } from '../lib/stats'
 import { useActiveLot, useStore, useWorkspace } from '../lib/store'
 import { useUi } from '../lib/ui'
@@ -28,19 +29,29 @@ export function Shell() {
   const main = useRef<HTMLElement>(null)
   const nav = useRef<HTMLElement>(null)
   const indicator = useRef<HTMLSpanElement>(null)
-  const lots = useStore((s) => s.lots)
+  const allLots = useStore((s) => s.lots)
+  const instruments = useStore((s) => s.instruments)
   const setActiveLot = useStore((s) => s.setActiveLot)
   const lot = useActiveLot()
   const ws = useWorkspace()
-  const { month, setMonth, bleed } = useUi()
+  const { month, setMonth, bleed, activeInstrumentId, setActiveInstrumentId } = useUi()
   const labId = useAuth((s) => s.labId)
   const months = useMemo(() => (lot ? lotMonths(ws, lot.id) : []), [ws, lot])
+  const instrumentId = resolveActiveInstrumentId(ws, activeInstrumentId)
+  const lots = useMemo(() => lotsFor({ lots: allLots }, instrumentId), [allLots, instrumentId])
 
   // Jump to the latest month with data when the lot changes or data first arrives.
   useEffect(() => {
     if (months.length && !months.includes(month)) setMonth(months[months.length - 1])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lot?.id, months.length])
+
+  // Keep the active lot inside the selected instrument's lot set.
+  useEffect(() => {
+    if (!lots.length) return
+    if (!lot || lot.instrumentId !== instrumentId) setActiveLot(lots[lots.length - 1].id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [instrumentId, lots.length])
 
   useGSAP(
     () => {
@@ -107,9 +118,25 @@ export function Shell() {
               </NavLink>
             ))}
           </div>
+          {instruments.length > 1 && (
+            <div className="hidden items-center gap-2 md:flex">
+              <Cpu size={14} className="text-muted" weight="regular" />
+              <select
+                value={instrumentId}
+                onChange={(e) => setActiveInstrumentId(e.target.value)}
+                className="h-9 rounded-full border border-line-2 bg-surface px-3.5 text-[13px] font-medium outline-none"
+                aria-label="Instrument"
+                title="Instrument"
+              >
+                {instruments.map((i) => (
+                  <option key={i.id} value={i.id}>{i.manufacturer} {i.model}</option>
+                ))}
+              </select>
+            </div>
+          )}
           {lots.length > 0 && (
             <div className="hidden items-center gap-2 md:flex">
-              <span className="text-[12px] text-muted">Control lot</span>
+              <span className="text-[12px] text-muted">Lot</span>
               <select
                 value={lot?.id}
                 onChange={(e) => setActiveLot(e.target.value)}
@@ -117,7 +144,8 @@ export function Shell() {
               >
                 {lots.map((l) => (
                   <option key={l.id} value={l.id}>
-                    {l.manufacturer} · {l.levels.filter((x) => l.chartLevels.includes(x.level)).map((x) => x.lotNo).join(' / ')}
+                    {l.levels.filter((x) => l.chartLevels.includes(x.level)).map((x) => x.lotNo).join(' / ')}
+                    {l.product ? ` · ${l.product}` : ''}
                   </option>
                 ))}
               </select>

@@ -5,15 +5,15 @@ import { usePrint } from '../components/print'
 import { TableReportPage, type TableModel } from '../components/report/TableReportPage'
 import { Button, Empty, Field, Input, PageHeader, Segmented } from '../components/ui'
 import { addMonths, monthKey, monthsBetween } from '../lib/dates'
-import { useActiveLot, useWorkspace } from '../lib/store'
+import { instrumentLabel, useActiveLotForInstrument, useInstrumentView } from '../lib/instruments'
 import { cumulativeModels, monthlyCvModels } from '../lib/tables'
 import { useUi } from '../lib/ui'
 
 type Kind = 'cv' | 'cmean' | 'csd' | 'ccv'
 
 export function ReportsPage() {
-  const ws = useWorkspace()
-  const lot = useActiveLot()
+  const { ws, instrument } = useInstrumentView()
+  const lot = useActiveLotForInstrument()
   const month = useUi((s) => s.month)
   const print = usePrint()
   const [kind, setKind] = useState<Kind>('cv')
@@ -38,17 +38,21 @@ export function ReportsPage() {
 
   if (!lot) return <Empty title="No control lot yet" action={<Link to="/setup"><Button variant="primary">Set up a control lot</Button></Link>} />
 
+  const instrPrefix = instrument ? `${instrumentLabel(instrument)} - ` : ''
   const doPrint = (which: Kind[]) =>
     print(
       which.flatMap((k) => models[k].map((m, i) => ({ key: `${k}${i}`, landscape: true, node: <TableReportPage model={m} lab={ws.lab} /> }))),
-      which.length > 1 ? 'Cumulative Mean SD CV Report' : models[which[0]][0]?.title,
+      which.length > 1 ? `${instrPrefix}Cumulative Mean SD CV Report` : `${instrPrefix}${models[which[0]][0]?.title ?? ''}`.trim(),
     )
 
   return (
     <>
       <PageHeader
         title="CV & cumulative reports"
-        sub="Monthly CV per test and level, and the running cumulative mean, SD and CV since the lot start. Landscape A4, ready to sign."
+        sub={<>
+          {instrument ? <><b>{instrumentLabel(instrument)}</b> · </> : null}
+          Monthly CV per test and level, and the running cumulative mean, SD and CV since the lot start. Landscape A4, ready to sign.
+        </>}
         actions={
           <>
             <Button onClick={() => doPrint(['cmean', 'csd', 'ccv'])}>Print cumulative set</Button>

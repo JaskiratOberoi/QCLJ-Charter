@@ -6,7 +6,8 @@ import { Button, Card, Pill, Select, Toggle, cx } from '../../components/ui'
 import { ddmmyyyy } from '../../lib/dates'
 import { levelFromSampleId } from '../../lib/parsers/level'
 import { getTarget } from '../../lib/stats'
-import { uid, useActiveLot, useStore, useWorkspace } from '../../lib/store'
+import { useActiveLotForInstrument, useInstrumentView } from '../../lib/instruments'
+import { uid, useStore } from '../../lib/store'
 import type { Run, RunSource } from '../../lib/types'
 
 export interface StagedRow {
@@ -25,8 +26,8 @@ export interface StagedRow {
 type Map = Record<string, string> // assay code -> analyte id | '__new' | '__skip'
 
 export function StagedImport({ rows, source, onDone }: { rows: StagedRow[]; source: RunSource; onDone: (msg: string) => void }) {
-  const ws = useWorkspace()
-  const activeLot = useActiveLot()
+  const { ws } = useInstrumentView()
+  const activeLot = useActiveLotForInstrument()
   const lots = useStore((s) => s.lots)
   const addRuns = useStore((s) => s.addRuns)
   const upsertAnalyte = useStore((s) => s.upsertAnalyte)

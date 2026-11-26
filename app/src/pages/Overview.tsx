@@ -6,14 +6,15 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Button, Card, CountUp, Pill, cx } from '../components/ui'
 import { daysBetween, daysInMonth, ddmmyyyy, iso, monthLongLabel, parts, todayISO } from '../lib/dates'
 import { excludedSet, getTarget, monthSummary, seriesRuns } from '../lib/stats'
+import { useInstrumentView, instrumentLabel, useActiveLotForInstrument } from '../lib/instruments'
 import { activeLabId, DEFAULT_LAB } from '../lib/labs'
-import { loadLabData, useActiveLot, useStore, useWorkspace } from '../lib/store'
+import { loadLabData, useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { evaluateLot, type Violation } from '../lib/westgard'
 
 export function OverviewPage() {
-  const ws = useWorkspace()
-  const lot = useActiveLot()
+  const { ws } = useInstrumentView()
+  const lot = useActiveLotForInstrument()
   if (!lot || !ws.runs.length) return <Welcome />
   return <Dashboard />
 }
@@ -106,8 +107,8 @@ function Welcome() {
 }
 
 function Dashboard() {
-  const ws = useWorkspace()
-  const lot = useActiveLot()!
+  const { ws, instrument } = useInstrumentView()
+  const lot = useActiveLotForInstrument()!
   const month = useUi((s) => s.month)
   const nav = useNavigate()
   const ref = useRef<HTMLDivElement>(null)
@@ -141,7 +142,7 @@ function Dashboard() {
     <div ref={ref}>
       <div data-reveal className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="text-[13px] text-muted">{ws.lab.organization}{ws.lab.branch ? ` · ${ws.lab.branch}` : ''}</div>
+          <div className="text-[13px] text-muted">{ws.lab.organization}{ws.lab.branch ? ` · ${ws.lab.branch}` : ''}{instrument ? <span className="text-ink/80"> · {instrumentLabel(instrument)}</span> : null}</div>
           <h1 className="mt-1 text-[clamp(1.9rem,3vw,2.8rem)] leading-[1.02] font-semibold tracking-[-0.04em]">
             {monthLongLabel(month)} <span className="text-faint">at a glance</span>
           </h1>
@@ -242,7 +243,7 @@ function Kpi({ label, value, tone, sub }: { label: string; value: React.ReactNod
 
 const LEVEL_COLORS = ['#1e88e5', '#8e24aa', '#00897b', '#f4511e']
 
-function Spark({ ws, lotId, analyteId, levels, month }: { ws: ReturnType<typeof useWorkspace>; lotId: string; analyteId: string; levels: number[]; month: string }) {
+function Spark({ ws, lotId, analyteId, levels, month }: { ws: ReturnType<typeof useInstrumentView>['ws']; lotId: string; analyteId: string; levels: number[]; month: string }) {
   const W = 300
   const H = 74
   const z2y = (z: number) => H / 2 - (Math.max(-3.5, Math.min(3.5, z)) * H) / 7
@@ -270,7 +271,7 @@ function Spark({ ws, lotId, analyteId, levels, month }: { ws: ReturnType<typeof 
 }
 
 function Calendar({ month, lotId, violations }: { month: string; lotId: string; violations: Violation[] }) {
-  const ws = useWorkspace()
+  const { ws } = useInstrumentView()
   const n = daysInMonth(month)
   const { y, m } = parts(`${month}-01`)
   const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7

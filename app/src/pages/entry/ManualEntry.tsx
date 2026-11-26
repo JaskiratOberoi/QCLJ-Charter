@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from 'react'
 import { Button, Card, Field, Input, Pill, Segmented, cx } from '../../components/ui'
 import { daysInMonth, ddmmyyyy, iso, parts, todayISO } from '../../lib/dates'
 import { getTarget } from '../../lib/stats'
-import { useActiveLot, useStore, useWorkspace } from '../../lib/store'
+import { useActiveLotForInstrument, useInstrumentView } from '../../lib/instruments'
+import { useStore } from '../../lib/store'
 import { useUi } from '../../lib/ui'
 
 export function ManualEntry({ onDone }: { onDone: (msg: string) => void }) {
@@ -24,8 +25,8 @@ function zTone(z: number) {
 }
 
 function DailyForm({ onDone }: { onDone: (msg: string) => void }) {
-  const ws = useWorkspace()
-  const lot = useActiveLot()
+  const { ws } = useInstrumentView()
+  const lot = useActiveLotForInstrument()
   const addRuns = useStore((s) => s.addRuns)
   const [date, setDate] = useState(todayISO())
   const [time, setTime] = useState(() => new Date().toTimeString().slice(0, 8))
@@ -98,8 +99,8 @@ function DailyForm({ onDone }: { onDone: (msg: string) => void }) {
 }
 
 function MonthGrid() {
-  const ws = useWorkspace()
-  const lot = useActiveLot()
+  const { ws } = useInstrumentView()
+  const lot = useActiveLotForInstrument()
   const month = useUi((s) => s.month)
   const upsert = useStore((s) => s.upsertRunValue)
   const setExclusion = useStore((s) => s.setExclusion)

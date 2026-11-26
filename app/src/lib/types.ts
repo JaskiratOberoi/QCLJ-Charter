@@ -34,6 +34,8 @@ export interface Analyte {
   tea?: number
   /** Monthly CV acceptance limit (%). */
   cvLimit: number
+  /** Instrument this analyte is measured on; required in multi-instrument workspaces. */
+  instrumentId?: string
 }
 
 export interface LotLevel {

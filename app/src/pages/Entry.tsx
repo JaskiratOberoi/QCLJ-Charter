@@ -4,7 +4,7 @@ import gsap from 'gsap'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Empty, PageHeader, Segmented } from '../components/ui'
-import { useActiveLot, useStore } from '../lib/store'
+import { useActiveLotForInstrument, useInstrumentView } from '../lib/instruments'
 import { ManualEntry } from './entry/ManualEntry'
 import { PasteImport } from './entry/PasteImport'
 import { PdfImport } from './entry/PdfImport'
@@ -12,8 +12,9 @@ import { PdfImport } from './entry/PdfImport'
 type Tab = 'pdf' | 'paste' | 'manual'
 
 export function EntryPage() {
-  const lot = useActiveLot()
-  const analytes = useStore((s) => s.analytes)
+  const lot = useActiveLotForInstrument()
+  const { ws } = useInstrumentView()
+  const analytes = ws.analytes
   const [tab, setTab] = useState<Tab>('pdf')
   const [toast, setToast] = useState('')
   const toastRef = useRef<HTMLDivElement>(null)

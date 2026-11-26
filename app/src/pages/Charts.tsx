@@ -8,17 +8,18 @@ import { LJReportPage, type LJPageOptions } from '../components/report/LJReportP
 import { usePrint } from '../components/print'
 import { Button, Card, Empty, PageHeader, Pill, Segmented, Toggle, cx } from '../components/ui'
 import { ddmmyyyy, monthLongLabel } from '../lib/dates'
+import { instrumentLabel, useActiveLotForInstrument, useInstrumentView } from '../lib/instruments'
 import { buildLJPage, type LJPoint } from '../lib/report'
 import { cv, fmt } from '../lib/stats'
-import { useActiveLot, useStore, useWorkspace } from '../lib/store'
+import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { RULES, evaluateAnalyte } from '../lib/westgard'
 
 gsap.registerPlugin(ScrollTrigger)
 
 export function ChartsPage() {
-  const ws = useWorkspace()
-  const lot = useActiveLot()
+  const { ws, instrument } = useInstrumentView()
+  const lot = useActiveLotForInstrument()
   const month = useUi((s) => s.month)
   const print = usePrint()
   const loc = useLocation()
@@ -56,12 +57,13 @@ export function ChartsPage() {
   if (!ws.analytes.length) return <Empty title="No tests configured" action={<Link to="/setup"><Button variant="primary">Add tests</Button></Link>} />
 
   const current = pages.find((p) => p.analyte.id === sel)
+  const instrPrefix = instrument ? `${instrumentLabel(instrument)} - ` : ''
   const printAll = (only?: string) =>
     print(
       pages
         .filter((p) => !only || p.analyte.id === only)
         .map((p) => ({ key: p.analyte.id, node: <LJReportPage model={p.model} lab={ws.lab} pageNo={p.pageNo} options={{ showMenuGlyph: opts.showMenuGlyph }} /> })),
-      `LJ Chart Report - ${monthLongLabel(month).toUpperCase()}`,
+      `${instrPrefix}LJ Chart Report - ${monthLongLabel(month).toUpperCase()}`,
     )
 
   const onHover = (p: LJPoint | null, level: number, e?: React.MouseEvent) => {
@@ -74,7 +76,10 @@ export function ChartsPage() {
     <>
       <PageHeader
         title={<>Levey-Jennings · {monthLongLabel(month)}</>}
-        sub={<>Report pages are drawn at A4 point geometry, so what you see is exactly what prints. Plotted on the fixed mean ± SD; points beyond ±2 SD are red.</>}
+        sub={<>
+          {instrument ? <><b>{instrumentLabel(instrument)}</b> · </> : null}
+          Report pages are drawn at A4 point geometry, so what you see is exactly what prints. Plotted on the fixed mean ± SD; points beyond ±2 SD are red.
+        </>}
         actions={
           <>
             {current && <Button onClick={() => printAll(current.analyte.id)}><Printer size={16} /> Print page</Button>}
@@ -150,8 +155,8 @@ export function ChartsPage() {
 }
 
 function SidePanel({ page, capaCount }: { page: { analyte: { id: string; name: string; unit: string; decimals: number; cvLimit: number }; model: ReturnType<typeof buildLJPage> }; capaCount: number }) {
-  const ws = useWorkspace()
-  const lot = useActiveLot()!
+  const { ws } = useInstrumentView()
+  const lot = useActiveLotForInstrument()!
   const d = page.analyte.decimals
   const violations = page.model.levels.flatMap((l) => l.points.flatMap((p) => p.violations))
   return (

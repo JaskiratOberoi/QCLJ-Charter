@@ -5,3 +5,6 @@ app/dist/
 __pycache__/
 
 deploy/htpasswd
+
+# Local mirror of the NABL docs tree (survey-only, not shipped).
+/instrument-readings/
