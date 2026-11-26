@@ -2,6 +2,7 @@
 // filter lots and analytes to it, and name report titles and print file names
 // in a way that is unambiguous when four instruments share one workspace.
 import { useMemo } from 'react'
+import { monthEnd, monthStart } from './dates'
 import { useUi } from './ui'
 import { useStore, useWorkspace } from './store'
 import type { Analyte, ControlLot, Instrument, Workspace } from './types'
@@ -86,4 +87,42 @@ export function useActiveLotForInstrument(): ControlLot | undefined {
 export function instrumentLabel(i?: Pick<Instrument, 'manufacturer' | 'model'>) {
   if (!i) return ''
   return [i.manufacturer, i.model].filter(Boolean).join(' ').trim()
+}
+
+/**
+ * The lot that belongs with a given month on the selected instrument:
+ * primarily the one with the most runs in that month, falling back to the
+ * most recent lot that started on or before the month end (so a user who
+ * jumps to November gets the November lot, not the one chosen when the
+ * instrument switched). Returns undefined when the instrument has no lots.
+ */
+export function pickLotForMonth(
+  ws: Pick<Workspace, 'lots' | 'runs'>,
+  instrumentId: string,
+  month: string,
+  prefer?: string,
+): ControlLot | undefined {
+  const lots = lotsFor(ws as Pick<Workspace, 'lots'>, instrumentId)
+  if (!lots.length) return undefined
+  const mStart = monthStart(month)
+  const mEnd = monthEnd(month)
+  // Runs-based: whichever lot has the most non-rejected results in this month.
+  const counts = new Map<string, number>()
+  for (const r of ws.runs) {
+    if (r.rejected) continue
+    if (r.date < mStart || r.date > mEnd) continue
+    if (!lots.some((l) => l.id === r.lotId)) continue
+    counts.set(r.lotId, (counts.get(r.lotId) ?? 0) + 1)
+  }
+  if (counts.size) {
+    // Tie-break by sticking with the caller's preferred lot when it's one of the top.
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1])
+    if (prefer && counts.get(prefer) === top[0][1]) return lots.find((l) => l.id === prefer)
+    return lots.find((l) => l.id === top[0][0])
+  }
+  // No runs: pick the most recent lot whose startDate is on or before the month end;
+  // if there are only future lots, pick the earliest one.
+  const inWindow = lots.filter((l) => l.startDate <= mEnd).sort((a, b) => b.startDate.localeCompare(a.startDate))
+  if (inWindow.length) return inWindow[0]
+  return lots.slice().sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
 }

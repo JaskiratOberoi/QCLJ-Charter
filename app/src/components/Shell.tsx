@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { signOut, useAuth } from '../lib/auth'
 import { addMonths, monthLongLabel } from '../lib/dates'
-import { lotsFor, resolveActiveInstrumentId } from '../lib/instruments'
+import { lotsFor, pickLotForMonth, resolveActiveInstrumentId } from '../lib/instruments'
 import { lotMonths } from '../lib/stats'
 import { useActiveLot, useStore, useWorkspace } from '../lib/store'
 import { useUi } from '../lib/ui'
@@ -40,18 +40,24 @@ export function Shell() {
   const instrumentId = resolveActiveInstrumentId(ws, activeInstrumentId)
   const lots = useMemo(() => lotsFor({ lots: allLots }, instrumentId), [allLots, instrumentId])
 
-  // Jump to the latest month with data when the lot changes or data first arrives.
+  // Keep the active lot inside the selected instrument's lot set, and follow the month:
+  // changing month from Jun to Nov on Mindray should flip the lot from BC2605 to BC2611
+  // without the user having to pick it manually. Runs this effect after month, instrument
+  // or the set of lots change, and holds the current lot when it already matches the month.
+  useEffect(() => {
+    if (!lots.length) return
+    const picked = pickLotForMonth(ws, instrumentId, month, lot?.id)
+    if (picked && picked.id !== ws.activeLotId) setActiveLot(picked.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [instrumentId, month, lots.length])
+
+  // If the active lot has no results for this month at all (e.g. the user flipped
+  // instruments to one with a different timeline), jump month to the latest one
+  // that lot actually covers so the charts don't render empty.
   useEffect(() => {
     if (months.length && !months.includes(month)) setMonth(months[months.length - 1])
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lot?.id, months.length])
-
-  // Keep the active lot inside the selected instrument's lot set.
-  useEffect(() => {
-    if (!lots.length) return
-    if (!lot || lot.instrumentId !== instrumentId) setActiveLot(lots[lots.length - 1].id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [instrumentId, lots.length])
+  }, [lot?.id])
 
   useGSAP(
     () => {
