@@ -309,7 +309,9 @@ async function upgradeDefaultLab() {
   const isOldDemo = s.runs.some((r) => r.source === 'demo')
   // Before the four-instrument build the record was Maglumi-only. A stored
   // workspace from then has s.version === 1 and only Bio-Rad / Maglumi lots.
-  const isPreMultiInstrument = (s.version ?? 1) < 2
+  // Version 3 fixed a BC-5380 analyte-ID collision (Neu# vs Neu%, etc.) that
+  // mixed count and percent runs under one chart on v2 workspaces.
+  const isPreMultiInstrument = (s.version ?? 1) < 3
   // Branding from before the Stellar Meridian rename (QCLJ Studio brand line and copyright).
   const oldCopyright = /QCLJ Studio/.test(s.lab.copyright)
   const oldBrand = s.lab.reportBrand === 'QCLJ Studio' || s.lab.reportBrand === 'Stellar Meridian'

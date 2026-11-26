@@ -74,12 +74,23 @@ const INSTRUMENTS = [
 
 // -- 3. Analytes, per instrument. Order within an instrument sets the LJ page order.
 const ANALYTES = []
+// The slug differentiates the Mindray count/percent pairs (Neu#/Neu%, Lym#/Lym%, ...)
+// which would otherwise collide on the same ID and mix their runs on one chart.
+const slugAnalyteCode = (code) => code.toLowerCase()
+  .replace(/#/g, '-abs')
+  .replace(/%/g, '-pct')
+  .replace(/[^a-z0-9]+/g, '-')
+  .replace(/^-|-$/g, '')
 const addAnalyte = (instrumentId, code, name, unit, decimals, cvLimit, tea) => {
-  ANALYTES.push({ id: `${instrumentId}:${code.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, code, name, unit, decimals, order: ANALYTES.filter(a => a.instrumentId === instrumentId).length, cvLimit, instrumentId, ...(tea ? { tea } : {}) })
+  ANALYTES.push({ id: `${instrumentId}:${slugAnalyteCode(code)}`, code, name, unit, decimals, order: ANALYTES.filter(a => a.instrumentId === instrumentId).length, cvLimit, instrumentId, ...(tea ? { tea } : {}) })
 }
 // Maglumi - keep the Zenith-Q IDs used in the shipped noble.json so prior CAPAs map.
+// The nine IDs are fixed, so filtering on the ID set lets a rebuild stay idempotent
+// even if a stale previous.analytes carries mis-tagged entries from an earlier run.
 const MAG_MAP = { HCG: 'hcg', FSH: 'fsh', E2: 'e2', T3: 't3', PRL: 'prl', TEST: 'test', T4: 't4', LH: 'lh', TSH: 'tsh' }
-for (const a of previous.analytes) {
+const MAG_ANALYTE_IDS = new Set(Object.values(MAG_MAP))
+const prevMagAnalytes = previous.analytes.filter((a) => MAG_ANALYTE_IDS.has(a.id))
+for (const a of prevMagAnalytes) {
   ANALYTES.push({ ...a, instrumentId: 'mag-x3' })
 }
 // TMS 30i panel
@@ -156,9 +167,14 @@ const addInsert = (lotId, instrumentId, code, level, low, high, mean) => {
 }
 
 // Maglumi: carry forward the old lot (40471/40472) and add the new one (40481/40482).
-LOTS.push(previous.lots[0]) // Bio-Rad 40471/40472 - keep existing targets and inserts
-for (const t of previous.targets) TARGETS.push(t)
-for (const r of previous.inserts) INSERTS.push(r)
+// Only Maglumi-side state is carried over so a rebuild on top of v2 does not
+// re-ingest the other instruments' lots, targets and runs.
+const prevMagLot = previous.lots.find((l) => l.id === 'biorad-40471') ?? previous.lots[0]
+const prevMagLotIds = new Set(previous.lots.filter((l) => l.instrumentId === 'mag-x3' || l.id === 'biorad-40471').map((l) => l.id))
+const prevMagAnalyteIds = new Set(previous.analytes.filter((a) => a.instrumentId === 'mag-x3' || !a.instrumentId).map((a) => a.id))
+LOTS.push({ ...prevMagLot, instrumentId: 'mag-x3' }) // Bio-Rad 40471/40472
+for (const t of previous.targets) if (prevMagLotIds.has(t.lotId) && prevMagAnalyteIds.has(t.analyteId)) TARGETS.push(t)
+for (const r of previous.inserts) if (prevMagLotIds.has(r.lotId) && prevMagAnalyteIds.has(r.analyteId)) INSERTS.push(r)
 // New Maglumi lot from 10 Nov 2026.
 const MAG_NEW_LOT = {
   id: 'biorad-40481', manufacturer: 'Bio-Rad', product: 'Lyphochek Immunoassay Plus Control',
@@ -285,18 +301,20 @@ const addRun = (lotId, analyteCode, instrumentId, level, date, time, value, extr
   RUNS.push({ id: `r${RUNS.length + 1}`, lotId, analyteId: aid, level, date, time, value, source: 'pdf', createdAt: 0, ...extra })
 }
 
-// 5a. Maglumi: carry the full existing run list then append Oct-Nov 2026 continuation + new-lot runs.
-for (const r of previous.runs) RUNS.push({ ...r, id: `r${RUNS.length + 1}` })
+// 5a. Maglumi: keep only the Oct 2025 - Sep 2026 Maglumi runs from v1 (the canonical BIO RAD PDFs),
+// then always append Oct-Nov 2026 continuation + Nov 10-27 new-lot from the parsed JSONs. This way
+// re-running the build on top of its own output stays idempotent.
+const CANONICAL_MAG_END = '2026-09-30'
+const prevMagRuns = previous.runs
+  .filter((r) => prevMagLotIds.has(r.lotId) && prevMagAnalyteIds.has(r.analyteId))
+  .filter((r) => r.date <= CANONICAL_MAG_END)
+for (const r of prevMagRuns) RUNS.push({ ...r, id: `r${RUNS.length + 1}` })
 const magOct = readJson(join(REF, 'Snibe Maglumi X3', 'oct_nov_2026.json'))
-// The existing run set already covers up to SEPTEMBER 2026, so skip overlap.
-const seenMag = new Set(previous.runs.map((r) => `${r.date}|${r.level}|${r.analyteId}`))
 for (const [date, day] of Object.entries(magOct)) {
   if (date < '2026-10-01' || date > '2026-11-09') continue
   for (const lvKey of ['L1', 'L2']) {
     const level = lvKey === 'L1' ? 1 : 2
     for (const row of day[lvKey] ?? []) {
-      const aid = analyteId('mag-x3', row.assay)
-      if (!aid || seenMag.has(`${date}|${level}|${aid}`)) continue
       const value = Number(row.conc.split(/\s+/)[0])
       const time = row.finish?.slice(11, 19)
       addRun('biorad-40471', row.assay, 'mag-x3', level, date, time, value, { rlu: Number(row.rlu), fileName: 'OCT-NOV 2026 BIO RAD.pdf' })
@@ -447,10 +465,12 @@ RUNS.sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? 
 for (let i = 0; i < RUNS.length; i++) RUNS[i].id = `r${i + 1}`
 // Re-link CAPAs to the new run IDs where they still match on (date, level, analyteId).
 const runByKey = new Map(RUNS.map((r) => [`${r.date}|${r.level}|${r.analyteId}`, r.id]))
-const CAPAS = previous.capas.map((c) => ({ ...c, runId: runByKey.get(`${c.date}|${c.level}|${c.analyteId}`) ?? c.runId }))
+const CAPAS = previous.capas
+  .filter((c) => prevMagLotIds.has(c.lotId) && prevMagAnalyteIds.has(c.analyteId))
+  .map((c) => ({ ...c, runId: runByKey.get(`${c.date}|${c.level}|${c.analyteId}`) ?? c.runId }))
 
 const ws = {
-  version: 2,
+  version: 3,
   lab,
   instruments: INSTRUMENTS,
   analytes: ANALYTES,
